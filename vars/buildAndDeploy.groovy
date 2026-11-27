@@ -41,31 +41,39 @@ def call(Map config = [:]) {
                 }
             }
 
+            
             stage('Get Image Tag') {
-                steps {
+                 steps {
                     script {
-                        env.IMAGE_TAG = sh(
-                            script: 'git rev-parse --short=12 HEAD',
-                            returnStdout: true
-                        ).trim()
+                  env.IMAGE_TAG = sh(
+                    script: 'git rev-parse --short=12 HEAD',
+                    returnStdout: true
+                 ).trim()
 
-                        env.AWS_ACCOUNT_ID = sh(
-                            script: 'aws sts get-caller-identity --query Account --output text',
-                            returnStdout: true
-                        ).trim()
+                 if (!env.IMAGE_TAG) {
+                     error "IMAGE_TAG is empty. Could not retrieve Git commit SHA."
+                 }
 
-                        env.ECR_REGISTRY = "${env.AWS_ACCOUNT_ID}.dkr.ecr.${env.AWS_REGION}.amazonaws.com"
-                    }
-                }
-            }
+            env.AWS_ACCOUNT_ID = sh(
+                script: 'aws sts get-caller-identity --query Account --output text',
+                returnStdout: true
+            ).trim()
+
+            env.ECR_REGISTRY = "${env.AWS_ACCOUNT_ID}.dkr.ecr.${env.AWS_REGION}.amazonaws.com"
+
+            echo "Generated Image Tag: ${env.IMAGE_TAG}"
+            echo "ECR Registry: ${env.ECR_REGISTRY}"
+        }
+    }
+}
 
             stage('Build Docker Image') {
-                steps {
-                    sh '''
-                        docker build -t ${ECR_REPOSITORY}:${IMAGE_TAG} .
-                    '''
-                }
-            }
+    steps {
+        sh '''
+            docker build -t ${ECR_REPOSITORY}:${IMAGE_TAG} .
+        '''
+    }
+}
 
             stage('Login to ECR') {
                 steps {
