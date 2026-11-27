@@ -5,13 +5,16 @@ def call(Map config = [:]) {
 
         agent any
 
+        // environment {
+        //     AWS_REGION      = 'ap-southeast-2'
+        //     AWS_ACCOUNT_ID  = ''
+        //     ECR_REGISTRY    = ''
+        //     ECR_REPOSITORY  = ''
+        //     IMAGE_TAG       = ''
+        //     APP_NAME        = ''
+        // }
         environment {
-            AWS_REGION      = 'ap-southeast-2'
-            AWS_ACCOUNT_ID  = ''
-            ECR_REGISTRY    = ''
-            ECR_REPOSITORY  = ''
-            IMAGE_TAG       = ''
-            APP_NAME        = ''
+            AWS_REGION = 'ap-southeast-2'
         }
 
         stages {
