@@ -1,4 +1,4 @@
-```groovy
+
 def call(Map config = [:]) {
 
     pipeline {
@@ -125,4 +125,3 @@ def call(Map config = [:]) {
         }
     }
 }
-```
