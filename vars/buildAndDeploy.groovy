@@ -1,3 +1,4 @@
+```groovy
 def call(Map config = [:]) {
 
     pipeline {
@@ -5,10 +6,12 @@ def call(Map config = [:]) {
         agent any
 
         environment {
-            AWS_REGION = 'ap-southeast-2'
-            AWS_ACCOUNT_ID = ''
-            ECR_REGISTRY = ''
-            IMAGE_TAG = ''
+            AWS_REGION      = 'ap-southeast-2'
+            AWS_ACCOUNT_ID  = ''
+            ECR_REGISTRY    = ''
+            ECR_REPOSITORY  = ''
+            IMAGE_TAG       = ''
+            APP_NAME        = ''
         }
 
         stages {
@@ -22,6 +25,9 @@ def call(Map config = [:]) {
 
                         env.APP_NAME = config.appName
                         env.ECR_REPOSITORY = config.ecrRepository
+
+                        echo "Application: ${env.APP_NAME}"
+                        echo "ECR Repository: ${env.ECR_REPOSITORY}"
                     }
                 }
             }
@@ -41,45 +47,50 @@ def call(Map config = [:]) {
                 }
             }
 
-            
             stage('Get Image Tag') {
-                 steps {
+                steps {
                     script {
-                  env.IMAGE_TAG = sh(
-                    script: 'git rev-parse --short=12 HEAD',
-                    returnStdout: true
-                 ).trim()
 
-                 if (!env.IMAGE_TAG) {
-                     error "IMAGE_TAG is empty. Could not retrieve Git commit SHA."
-                 }
+                        env.IMAGE_TAG = sh(
+                            script: 'git rev-parse --short=12 HEAD',
+                            returnStdout: true
+                        ).trim()
 
-            env.AWS_ACCOUNT_ID = sh(
-                script: 'aws sts get-caller-identity --query Account --output text',
-                returnStdout: true
-            ).trim()
+                        if (!env.IMAGE_TAG) {
+                            error "IMAGE_TAG is empty. Could not retrieve Git commit SHA."
+                        }
 
-            env.ECR_REGISTRY = "${env.AWS_ACCOUNT_ID}.dkr.ecr.${env.AWS_REGION}.amazonaws.com"
+                        env.AWS_ACCOUNT_ID = sh(
+                            script: 'aws sts get-caller-identity --query Account --output text',
+                            returnStdout: true
+                        ).trim()
 
-            echo "Generated Image Tag: ${env.IMAGE_TAG}"
-            echo "ECR Registry: ${env.ECR_REGISTRY}"
-        }
-    }
-}
+                        env.ECR_REGISTRY = "${env.AWS_ACCOUNT_ID}.dkr.ecr.${env.AWS_REGION}.amazonaws.com"
+
+                        echo "Generated Image Tag: ${env.IMAGE_TAG}"
+                        echo "AWS Account: ${env.AWS_ACCOUNT_ID}"
+                        echo "ECR Registry: ${env.ECR_REGISTRY}"
+                    }
+                }
+            }
 
             stage('Build Docker Image') {
-    steps {
-        sh '''
-            docker build -t ${ECR_REPOSITORY}:${IMAGE_TAG} .
-        '''
-    }
-}
+                steps {
+                    sh '''
+                        docker build \
+                        -t ${ECR_REPOSITORY}:${IMAGE_TAG} .
+                    '''
+                }
+            }
 
             stage('Login to ECR') {
                 steps {
                     sh '''
-                        aws ecr get-login-password --region ${AWS_REGION} |
-                        docker login --username AWS --password-stdin ${ECR_REGISTRY}
+                        aws ecr get-login-password \
+                        --region ${AWS_REGION} |
+                        docker login \
+                        --username AWS \
+                        --password-stdin ${ECR_REGISTRY}
                     '''
                 }
             }
@@ -87,7 +98,8 @@ def call(Map config = [:]) {
             stage('Push Image to ECR') {
                 steps {
                     sh '''
-                        docker tag ${ECR_REPOSITORY}:${IMAGE_TAG} \
+                        docker tag \
+                        ${ECR_REPOSITORY}:${IMAGE_TAG} \
                         ${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}
 
                         docker push \
@@ -98,13 +110,19 @@ def call(Map config = [:]) {
         }
 
         post {
+
             success {
-                echo "Successfully pushed ${config.ecrRepository}:${IMAGE_TAG} to ECR"
+                echo "Successfully pushed ${env.ECR_REPOSITORY}:${env.IMAGE_TAG} to ECR"
             }
 
             failure {
-                echo "Payment service CI/CD pipeline failed."
+                echo "CI pipeline failed for ${env.APP_NAME}"
+            }
+
+            always {
+                echo "Pipeline execution completed."
             }
         }
     }
 }
+```
