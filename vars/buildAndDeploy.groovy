@@ -4,15 +4,22 @@ def call(Map config = [:]) {
 
         agent any
 
+        options {
+            disableConcurrentBuilds()
+        }
+
         environment {
             AWS_REGION = 'ap-southeast-2'
         }
 
         stages {
 
+            // 1. Validate Configuration
+
             stage('Validate Configuration') {
                 steps {
                     script {
+
                         if (!config.appName || !config.ecrRepository) {
                             error "appName and ecrRepository are required"
                         }
@@ -36,15 +43,20 @@ def call(Map config = [:]) {
                         echo "ECR Repository: ${env.ECR_REPOSITORY}"
                         echo "GitOps Repository: ${env.GITOPS_REPO}"
                         echo "GitOps Branch: ${env.GITOPS_BRANCH}"
+                        echo "Values File: ${env.VALUES_FILE}"
                     }
                 }
             }
+
+            // 2. Checkout Application Repository
 
             stage('Checkout') {
                 steps {
                     checkout scm
                 }
             }
+
+            // 3. Build and Test
 
             stage('Build and Test') {
                 steps {
@@ -54,6 +66,8 @@ def call(Map config = [:]) {
                     '''
                 }
             }
+
+            // 4. Generate Image Tag
 
             stage('Get Image Tag') {
                 steps {
@@ -83,6 +97,8 @@ def call(Map config = [:]) {
                 }
             }
 
+            // 5. Build Docker Image
+
             stage('Build Docker Image') {
                 steps {
                     sh '''
@@ -91,6 +107,8 @@ def call(Map config = [:]) {
                     '''
                 }
             }
+
+            // 6. Login to ECR
 
             stage('Login to ECR') {
                 steps {
@@ -103,6 +121,8 @@ def call(Map config = [:]) {
                     '''
                 }
             }
+
+            // 7. Push Image to ECR
 
             stage('Push Image to ECR') {
                 steps {
@@ -117,16 +137,22 @@ def call(Map config = [:]) {
                 }
             }
 
-            // NEW GITOPS STAGE
+            // 8. Update GitOps Repository
 
             stage('Update GitOps Repository') {
                 steps {
+
                     dir('retail-gitops') {
 
-                        // Clone GitOps repository
+                        // Checkout GitOps repository
+
                         checkout([
                             $class: 'GitSCM',
-                            branches: [[name: "*/${env.GITOPS_BRANCH}"]],
+
+                            branches: [[
+                                name: "*/${env.GITOPS_BRANCH}"
+                            ]],
+
                             userRemoteConfigs: [[
                                 url: env.GITOPS_REPO,
                                 credentialsId: env.GITOPS_CREDENTIALS
@@ -135,7 +161,8 @@ def call(Map config = [:]) {
 
                         script {
 
-                            // Update image tag in Helm values file
+                            // Update image tag
+
                             sh '''
                                 set -eu
 
@@ -150,29 +177,30 @@ def call(Map config = [:]) {
                                 yq '.image.tag' "${VALUES_FILE}"
                             '''
 
-                            // Commit and push GitOps change
-                            sh '''
-                                git config user.name "Jenkins CI"
-                                git config user.email "jenkins@example.com"
+                            // Commit and push changes
 
-                                git add "${VALUES_FILE}"
-
-                                if git diff --cached --quiet; then
-                                    echo "No GitOps changes to commit"
-                                else
-                                    git commit -m "Deploy ${APP_NAME} image ${IMAGE_TAG}"
-                                fi
-                            '''
-
-                            // Push using Jenkins credentials
                             withCredentials([
                                 gitUsernamePassword(
                                     credentialsId: env.GITOPS_CREDENTIALS,
                                     gitToolName: 'Default'
                                 )
                             ]) {
+
                                 sh '''
-                                    git push origin "HEAD:${GITOPS_BRANCH}"
+                                    set -eu
+
+                                    git config user.name "Jenkins CI"
+                                    git config user.email "jenkins@example.com"
+
+                                    git add "${VALUES_FILE}"
+
+                                    if git diff --cached --quiet; then
+                                        echo "No GitOps changes to commit"
+                                    else
+                                        git commit -m "Deploy ${APP_NAME} image ${IMAGE_TAG}"
+
+                                        git push origin "HEAD:${GITOPS_BRANCH}"
+                                    fi
                                 '''
                             }
                         }
@@ -180,6 +208,8 @@ def call(Map config = [:]) {
                 }
             }
         }
+
+        // 9. Post-build Actions
 
         post {
 
